@@ -18,7 +18,9 @@ function hostTick() {
     else state.h[i] ??= 100;
   }
   const alive = () => Object.values(list).filter(p => state.h[p.slot] > 0);
-  const safe = slot => host.turn?.in && host.turn.p === slot; // 입력 중 무적
+  const inTurn = slot => host.turn?.in && host.turn.p === slot;
+  const guard = host.guard ||= {};
+  const safe = slot => inTurn(slot) || guard[slot] > now; // 입력 중이거나 무적 스킬
   const push = (slot, vx, vy, x, y) => safe(slot) || (state.k[slot] = [(state.k[slot]?.[0] || 0) + 1, vx, vy, x, y]);
   const hurt = (slot, d) => safe(slot) || (state.h[slot] = Math.max(0, state.h[slot] - d));
 
@@ -63,17 +65,17 @@ function hostTick() {
     if (p.wn !== seen.wn) {
       seen.wn = p.wn;
       const key = findSkill(p.w), sk = SKILLS[key];
-      if (!sk || !safe(p.slot)) continue;
+      if (!sk || !inTurn(p.slot)) continue;
       Object.assign(host.turn, { in: false, at: now }); // 일찍 외치면 바로 대기 시작
       state.m = `${NAMES[p.slot]}: ${sk.name}!`;
-      if (key === "sword") host.sword[p.slot] = now + 8000;
+      if (key === "guard") guard[p.slot] = now + 3000;
+      else if (key === "sword") host.sword[p.slot] = now + 8000;
       else if (key === "heal") state.h[p.slot] = Math.min(100, state.h[p.slot] + 30);
       else if (key === "warp") {
         const others = alive().filter(o => o.slot !== p.slot);
         const o = others[Math.random() * others.length | 0];
         if (o) push(p.slot, 0, 0, Math.round(o.x - o.dir * 24), Math.round(o.y));
       } else {
-        hurt(p.slot, sk.cost || 0);
         state.e.push({ i: ++host.id, k: key, at: now, by: p.slot, seed: Math.random() * 1000 | 0, x: p.x, y: p.y, dir: p.dir });
       }
     }
@@ -96,6 +98,8 @@ function hostTick() {
   }
   tu = host.turn;
   state.t = tu && { p: tu.p, n: tu.n, in: tu.in, left: Math.max(0, (tu.in ? TURN_MS : GAP_MS) - (now - tu.at)) };
+  state.g = {};
+  for (const s in guard) if (guard[s] > now) state.g[s] = 1;
   state.w = {};
   for (const s in host.sword) if (host.sword[s] > now) state.w[s] = 1;
 
@@ -111,7 +115,7 @@ function hostTick() {
   }
   if (host.endAt && now > host.endAt) {
     if (state.s.some(v => v >= 3) || total < 2) state.s = [0, 0, 0, 0];
-    Object.assign(host, { endAt: 0, sword: {}, last: {}, playing: false });
+    Object.assign(host, { endAt: 0, guard: {}, sword: {}, last: {}, playing: false });
     if (host.turn) host.turn.over = true;
     state.r++; state.e = []; state.h = []; state.p = {}; state.m = "라운드 시작!";
   }
@@ -129,6 +133,15 @@ function applyState() {
     seenHit = k[0];
     me.kx = k[1] || 0; me.vy = k[2] || me.vy;
     if (k[3] != null) { me.x = k[3]; me.y = k[4]; me.vy = 0; }
+  }
+  for (const e of state.e) {
+    if (e.k !== "blackhole" || me.dead || state.g?.[me.color] || myTurn() || frozen()) continue;
+    const t = performance.now() - e.at - 1500;
+    if (t < 0 || t > SKILLS.blackhole.dur) continue;
+    const pull = 0.4 + 3 * (t / SKILLS.blackhole.dur) ** 1.5;
+    const dx = holeX(e) - me.x, dy = HOLE_Y - (me.y - 11), d = Math.hypot(dx, dy) || 1;
+    me.x += dx / d * Math.min(pull, d);
+    me.vy = Math.max(-6, me.vy + dy / d * pull * 0.28);
   }
   if (state.h[me.color] === 0 && !me.dead) { me.dead = 1; me.vy = -5; }
 }
@@ -174,7 +187,25 @@ function drawPaths(c) {
     box(c, "#ff3d3d", x - 2, Math.min(y, 360) - 18, 3, 14);
   }
 }
+// 입력 중 무적인 캐릭터를 감싸는 파란 포스 필드
+function drawShield(c) {
+  const slots = new Set(Object.keys(state.g || {}).map(Number));
+  if (state.t?.in) slots.add(state.t.p);
+  for (const slot of slots) if (state.h[slot] !== 0) drawField(c, slot);
+}
+function drawField(c, slot) {
+  const pos = slot === me.color ? [0, me.x, me.y] : remotes[slot]?.last;
+  if (!pos) return;
+  const now = performance.now(), r = 22 + Math.sin(now / 120) * 2, x = pos[1], y = pos[2] - 12;
+  c.save();
+  c.fillStyle = "#3aa8ff33"; c.strokeStyle = "#6fd3ff"; c.lineWidth = 2;
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = "#e6f8ff";
+  for (let i = 0; i < 3; i++) { const g = now / 300 + i * 2.1; c.fillRect(x + Math.cos(g) * r - 2, y + Math.sin(g) * r - 2, 4, 4); }
+  c.restore();
+}
 function drawEffects(c) {
+  drawShield(c);
   drawPushes(c);
   drawPaths(c);
   for (const e of state.e) { const sk = SKILLS[e.k]; sk.draw(c, e, performance.now() - e.at - (sk.warn ?? 1500)); }
