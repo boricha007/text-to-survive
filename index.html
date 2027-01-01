@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>말하는 대로 재난</title>
+<style>
+html,body{margin:0;height:100%;background:#14213d;color:#eaf4ff;font-family:system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+canvas{width:min(100vw,calc((100vh - 130px)*640/368));image-rendering:pixelated}
+p{margin:0;font-size:13px;text-align:center}
+#lobby{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
+select,button,input{font:inherit;padding:4px 10px}
+input{width:8em}
+canvas{max-height:calc(100vh - 130px);object-fit:contain}
+[hidden]{display:none!important}
+.touch{position:fixed;inset:0;justify-content:flex-start;gap:2px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;padding-top:env(safe-area-inset-top)}
+.touch canvas{width:min(100vw,calc((100dvh - 70px)*640/368));max-height:calc(100dvh - 70px)}
+.touch>p:not(#status){display:none}
+.touch #say{display:flex;gap:6px;position:fixed;top:8px;z-index:2;opacity:0;pointer-events:none}
+.touch #say:focus-within{opacity:1;pointer-events:auto}
+.touch #say input{font-size:16px}
+#pad{position:fixed;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+#pad div{display:flex;gap:8px}
+#pad button{pointer-events:auto;touch-action:none;width:62px;height:62px;border-radius:50%;border:2px solid #fff8;background:#0b102688;color:#fff;font-size:15px;padding:0}
+#pad button.on{background:#ffd166;color:#0b1026}
+@media (orientation:portrait){.touch canvas{margin-top:20px}.touch::after{content:"가로로 돌리면 더 크게 보여요";font-size:13px}}
+</style>
+</head>
+<body>
+<div id="lobby"><input id="nick" maxlength="6" placeholder="닉네임">
+<select id="color" aria-label="색"><option value="-1">기본색</option><option value="0">빨강</option><option value="1">노랑</option><option value="2">초록</option><option value="3">보라</option><option value="4">하늘</option><option value="5">분홍</option><option value="6">주황</option><option value="7">하양</option></select>
+<select id="hat" aria-label="꾸미기"><option value="0">장식 없음</option><option value="1">왕관</option><option value="2">고양이귀</option><option value="3">리본</option><option value="4">안경</option></select>
+<button id="create">방 만들기</button><input id="code" inputmode="numeric" maxlength="6" placeholder="초대코드 6자리"><button id="join">참가</button></div>
+<p id="status">지금은 혼자 연습 중이에요.</p>
+<canvas id="game" width="640" height="368"></canvas>
+<form id="say"><input id="word" maxlength="10" placeholder="단어 입력" autocomplete="off"> <button>외치기</button></form>
+<p>이동 ←→ / A D, 점프 스페이스·↑·W, 발판 내려가기 ↓·S, 밀치기·검 E, 단어 입력 Enter</p>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<div id="pad" hidden>
+<div><button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button></div>
+<div><button id="type">입력</button><button data-key="KeyE">밀치기</button><button data-key="Space">점프</button></div>
+</div>
+<script src="sprite.js"></script>
+<script src="map.js"></script>
+<script src="skills.js"></script>
+<script src="rules.js"></script>
+<script src="net.js"></script>
+<script src="custom.js"></script>
+<script src="game.js"></script>
+<script src="pad.js"></script>
+</body>
+</html>
