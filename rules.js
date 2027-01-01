@@ -32,21 +32,32 @@ function hostTick() {
     else if (!tu.in && now - tu.at > GAP_MS) tu = begin(tu.p);
   }
 
+  state.p ||= {}; state.fx ||= {};
+  const stopping = e => e.k === "stop" && now - e.at > 800 && now - e.at < 3300;
   for (const p of alive()) {
     const seen = host.seen[p.slot] ??= { wn: p.wn, an: p.an, fn: p.fn };
     if (p.fn !== seen.fn) { seen.fn = p.fn; hurt(p.slot, 35); }
     if (p.an !== seen.an) {
       seen.an = p.an;
       const armed = host.sword[p.slot] > now;
-      if (now - (host.actAt[p.slot] || 0) > (armed ? 400 : 800)) {
+      const world = state.e.some(e => stopping(e) && e.by === p.slot); // 내가 시간을 멈춘 상태
+      if (now - (host.actAt[p.slot] || 0) > (world ? 200 : armed ? 400 : 800)) {
         host.actAt[p.slot] = now;
+        let hit = 0;
         for (const o of alive()) {
           const dx = (o.x - p.x) * p.dir;
           if (o.slot !== p.slot && dx > -8 && dx < (armed ? 48 : 30) && Math.abs(o.y - p.y) < 24) {
             if (armed) hurt(o.slot, 25);
-            push(o.slot, p.dir * (armed ? 9 : 7), -4);
+            if (safe(o.slot)) continue;
+            hit = 1;
+            const vx = p.dir * (armed ? 9 : 7);
+            if (world) { // 바로 밀지 않고 쌓기
+              const [sx, , n] = state.p[o.slot] || [0, 0, 0];
+              state.p[o.slot] = [Math.max(-28, Math.min(28, sx + vx)), Math.max(-8, -4 - n), n + 1];
+            } else push(o.slot, vx, -4);
           }
         }
+        state.fx[p.slot] = [(state.fx[p.slot]?.[0] || 0) + 1, p.x, p.y, p.dir, hit];
       }
     }
     if (p.wn !== seen.wn) {
@@ -79,6 +90,10 @@ function hostTick() {
       if (r) { host.last[id] = now; hurt(p.slot, r[0]); push(p.slot, r[1], r[2]); }
     }
   }
+  if (!state.e.some(stopping)) { // 시간이 다시 흐르면 한꺼번에 날림
+    for (const slot in state.p) push(+slot, state.p[slot][0], state.p[slot][1]);
+    state.p = {};
+  }
   tu = host.turn;
   state.t = tu && { p: tu.p, n: tu.n, in: tu.in, left: Math.max(0, (tu.in ? TURN_MS : GAP_MS) - (now - tu.at)) };
   state.w = {};
@@ -98,7 +113,7 @@ function hostTick() {
     if (state.s.some(v => v >= 3) || total < 2) state.s = [0, 0, 0, 0];
     Object.assign(host, { endAt: 0, sword: {}, last: {}, playing: false });
     if (host.turn) host.turn.over = true;
-    state.r++; state.e = []; state.h = []; state.m = "라운드 시작!";
+    state.r++; state.e = []; state.h = []; state.p = {}; state.m = "라운드 시작!";
   }
 }
 setInterval(hostTick, 1000 / 30);
@@ -126,7 +141,42 @@ function drawBar(c, slot, x, y) {
 function drawSword(c, slot, x, y, dir) {
   if (state.w[slot]) { box(c, "#eef4ff", x + (dir > 0 ? 10 : -28), y - 12, 18, 3); box(c, "#ffd166", x + (dir > 0 ? 10 : -13), y - 16, 3, 11); }
 }
+const fxSeen = {};
+function drawPushes(c) {
+  const now = performance.now();
+  for (const slot in state.fx || {}) {
+    const [n, x, y, dir, hit] = state.fx[slot];
+    if (fxSeen[slot]?.n !== n) fxSeen[slot] = { n, at: now };
+    const k = (now - fxSeen[slot].at) / 250;
+    if (k >= 1) continue;
+    for (let i = -1; i <= 1; i++) box(c, "#fff", x + dir * (14 + k * 18) - 4, y - 13 + i * 9, 9, 2);
+    if (hit) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; box(c, "#ffd166", x + dir * 24 + Math.cos(a) * (6 + k * 18) - 2, y - 12 + Math.sin(a) * (6 + k * 18) - 2, 5, 5); }
+  }
+}
+// 쌓인 밀치기의 예상 궤적 (game.js의 이동 공식과 같음)
+function drawPaths(c) {
+  for (const slot in state.p || {}) {
+    const pos = +slot === me.color ? [0, me.x, me.y] : remotes[slot]?.last;
+    if (!pos) continue;
+    let [, x, y] = pos, [kx, vy, n] = state.p[slot];
+    c.fillStyle = "#fff";
+    c.fillText(`x${n}`, x + 12, y - 20);
+    for (let f = 0; f < 90; f++) {
+      const prev = y;
+      x = Math.max(9, Math.min(631, x + kx)); kx *= 0.88;
+      vy = Math.min(vy + 0.34, 8); y += vy;
+      const floor = vy > 0 && MAP.find(m => x + 9 > m.x && x - 9 < m.x + m.w && prev <= m.y && y >= m.y);
+      if (floor) y = floor.y;
+      if (f % 4 === 0) box(c, colorOf(+slot), x - 2, y - 13, 4, 4);
+      if (floor || y > 380) break;
+    }
+    box(c, "#ff3d3d", x - 7, Math.min(y, 360) - 13, 14, 3);
+    box(c, "#ff3d3d", x - 2, Math.min(y, 360) - 18, 3, 14);
+  }
+}
 function drawEffects(c) {
+  drawPushes(c);
+  drawPaths(c);
   for (const e of state.e) { const sk = SKILLS[e.k]; sk.draw(c, e, performance.now() - e.at - (sk.warn ?? 1500)); }
   c.fillStyle = "#fff"; c.font = "14px system-ui";
   c.fillText(state.m, 8, 18);
