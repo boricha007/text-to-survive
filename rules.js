@@ -104,6 +104,13 @@ function hostTick() {
   for (const s in host.sword) if (host.sword[s] > now) state.w[s] = 1;
 
   const total = Object.keys(list).length, living = alive();
+  if (total < 2) host.started = false;
+  else if (!host.started) { // 상대가 들어오면 연습 때 상태를 지우고 새로 시작
+    Object.assign(host, { started: true, playing: false, endAt: 0, guard: {}, sword: {}, last: {}, cd: {} });
+    if (host.turn) host.turn.over = true;
+    state.r++; state.s = [0, 0, 0, 0]; state.h = []; state.e = []; state.p = {}; state.m = "게임 시작! 체력 회복";
+    return;
+  }
   if (total >= 2) host.playing = true;
   if (!host.endAt && (host.playing ? living.length <= 1 : !living.length)) {
     host.endAt = now + 3000;
