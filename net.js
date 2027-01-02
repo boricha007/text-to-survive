@@ -1,6 +1,7 @@
 // 별 모양 연결: 손님 → 방장 → 모든 손님
 const $ = id => document.getElementById(id);
 const FORCE_RELAY = new URLSearchParams(location.search).has("relay");
+let relayOnly = FORCE_RELAY; // 랜덤 매칭이면 true
 const RTC = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 const remotes = {};  // slot → 보간 버퍼
 const peers = {};    // uid → 연결
@@ -62,6 +63,7 @@ async function joinRoom() {
   if (!slot) return status("방이 가득 찼어요 (최대 4명).");
   room = ref;
   me = spawn(slot);
+  state.h = []; state.e = []; // 연습 기록 지우기
   for (const path of ["slots/" + slot, "signal/" + uid, "relay/" + hostUid + "/" + uid])
     room.child(path).onDisconnect().remove();
   listenRelay();
@@ -72,6 +74,7 @@ async function joinRoom() {
 
 // ---------- WebRTC + 신호 ----------
 function makePeer(id, slot) {
+  if (relayOnly) { peers[id] = { slot, relay: true, pc: { close() {} } }; return; } // IP 교환 없이 중계
   const pc = new RTCPeerConnection(RTC);
   const p = peers[id] = { pc, slot, relay: FORCE_RELAY, pending: [] };
   const sig = room.child("signal/" + (isHost ? id : uid));
